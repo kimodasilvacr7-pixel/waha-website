@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>واحة الإيمان</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#e8c98a;--tx:#f7ead3;--mut:#c9a9a0;--line:#7a2a30;--card:#4a0f15}
+*{box-sizing:border-box}
+body{margin:0;background:#2a0508;color:var(--tx);font:18px/1.8 Amiri,serif;padding-bottom:76px}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;position:sticky;top:0;z-index:5;background:#2a0508f2;border-bottom:1px solid var(--line)}
+header img{width:44px;height:44px;border-radius:50%;border:1px solid var(--gold)}
+h1{margin:0;font-size:21px;color:var(--gold)}
+main{padding:12px;max-width:720px;margin:auto}
+input,select{width:100%;padding:10px 14px;margin:0 0 10px;border-radius:12px;border:1px solid var(--line);background:#3a0b10;color:var(--tx);font:inherit}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer}
+.mut{color:var(--mut);font-size:15px}
+.num{color:var(--gold);font-family:'Amiri Quran',serif}
+.mushaf{font-family:'Amiri Quran',Amiri,serif;font-size:26px;line-height:2.4;text-align:justify}
+.ay{cursor:pointer;border-radius:8px}.ay.hl{background:#7a2a3a}
+.bas{text-align:center;color:var(--gold);font-family:'Amiri Quran',serif;font-size:28px}
+button{font:inherit;background:var(--gold);color:#3a0b10;border:0;border-radius:10px;padding:6px 14px;cursor:pointer}
+button.g{background:none;color:var(--gold);border:1px solid var(--gold)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#2a0508;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav b{flex:1;text-align:center;padding:10px 0;color:var(--mut);font-weight:400;cursor:pointer}
+nav b.on{color:var(--gold);border-top:2px solid var(--gold)}
+#sheet{position:fixed;left:0;right:0;bottom:60px;max-height:60vh;overflow:auto;background:#3a0b10;border-top:2px solid var(--gold);border-radius:18px 18px 0 0;padding:14px;display:none;z-index:9}
+</style></head>
+<body><header><img src="logo.png" alt=""><h1>واحة الإيمان</h1></header>
+<main id="app"></main><div id="sheet"></div>
+<nav><b data-t="quran">📖 المصحف</b><b data-t="hadith">📜 الأحاديث</b><b data-t="lib">🗂 المكتبة</b></nav>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#2a0508');tg.setBackgroundColor('#2a0508')}catch(e){}}
+const $=s=>document.querySelector(s),app=$('#app'),sh=$('#sheet');
+const A='https://api.alquran.cloud/v1/',H='https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/';
+const cache={};
+async function get(u){if(!cache[u]){const r=await fetch(u);if(!r.ok)throw new Error(r.status);cache[u]=await r.json()}return cache[u]}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,'').replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه');
+const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
+const debounce=(f,t=450)=>{let id;return(...a)=>{clearTimeout(id);id=setTimeout(()=>f(...a),t)}};
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let surahs=[];
+
+async function quran(){
+  sh.style.display='none';
+  const last=store.get('last');
+  app.innerHTML=`${last?`<div class="card row" id="cont"><span>▶ متابعة القراءة: ${esc(last.name)}</span><span class="mut">آية ${ar(last.i||1)}</span></div>`:''}<input id="q" placeholder="ابحث باسم سورة أو بكلمة من الآيات…"><div id="res"></div>`;
+  if(last)$('#cont').onclick=()=>read(last.n,last.i);
+  try{if(!surahs.length)surahs=(await get(A+'surah')).data}catch(e){$('#res').textContent='تعذر الاتصال بالإنترنت';return}
+  $('#res').onclick=e=>{const c=e.target.closest('[data-n]');if(c)read(+c.dataset.n,+c.dataset.i||1)};
+  const go=async()=>{
+    const q=$('#q').value.trim(),nq=norm(q);
+    $('#res').innerHTML=surahs.filter(s=>!q||norm(s.name).includes(nq)||String(s.number)===q).map(s=>`<div class="card row" data-n="${s.number}"><span><span class="num">${ar(s.number)}</span> ${esc(s.name)}</span><span class="mut">${ar(s.numberOfAyahs)} آية · ${s.revelationType=='Meccan'?'مكية':'مدنية'}</span></div>`).join('');
+    if(q.length>=2&&!/^\d+$/.test(q)){
+      const box=document.createElement('div');box.innerHTML='<p class="mut">جارٍ البحث في الآيات…</p>';$('#res').append(box);
+      try{const d=(await get(A+'search/'+encodeURIComponent(q)+'/all/quran-simple')).data;
+        box.innerHTML=`<p class="mut">${ar(d.count)} نتيجة في الآيات</p>`+d.matches.slice(0,40).map(m=>`<div class="card" data-n="${m.surah.number}" data-i="${m.numberInSurah}"><div>${esc(m.text)}</div><div class="mut">${esc(m.surah.name)} · آية ${ar(m.numberInSurah)}</div></div>`).join('');
+      }catch(e){box.innerHTML='<p class="mut">لا توجد نتائج في الآيات.</p>'}
+    }
+  };
+  $('#q').oninput=debounce(go);go();
+}
+
+async function read(n,focus=1){
+  app.innerHTML='<p class="mut">جارٍ التحميل…</p>';
+  let s;try{s=(await get(A+'surah/'+n+'/quran-uthmani')).data}catch(e){app.innerHTML='<p>تعذر التحميل</p>';return}
+  const bs=n!=1&&n!=9;
+  app.innerHTML=`<button class="g" id="back">← السور</button><h2 style="text-align:center;color:var(--gold)">${esc(s.name)}</h2>${bs?'<div class="bas">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>':''}<div class="mushaf">${s.ayahs.map(a=>{let x=a.text;if(bs&&a.numberInSurah==1&&norm(x).startsWith('بسم'))x=x.split(' ').slice(4).join(' ');return`<span class="ay" data-i="${a.numberInSurah}">${esc(x)} <span class="num">﴿${ar(a.numberInSurah)}﴾</span></span>`}).join(' ')}</div>`;
+  $('#back').onclick=quran;
+  const hl=app.querySelector(`.ay[data-i="${focus}"]`);
+  if(focus>1&&hl){hl.classList.add('hl');hl.scrollIntoView({block:'center'})}
+  store.set('last',{n,name:s.name,i:focus});
+  $('.mushaf').onclick=async e=>{
+    const el=e.target.closest('.ay');if(!el)return;const i=+el.dataset.i;
+    app.querySelectorAll('.hl').forEach(x=>x.classList.remove('hl'));el.classList.add('hl');store.set('last',{n,name:s.name,i});
+    const txt=el.childNodes[0].textContent.trim();
+    sh.style.display='block';sh.innerHTML='<p class="mut">جارٍ تحميل التفسير…</p>';
+    let tf='';try{tf=(await get(A+'surah/'+n+'/ar.muyassar')).data.ayahs[i-1].text}catch(x){tf='تعذر تحميل التفسير.'}
+    const full=`﴿${txt}﴾\n[${s.name}: ${i}]`;
+    sh.innerHTML=`<div class="mushaf" style="font-size:22px;line-height:2">${esc(txt)}</div><p class="mut">التفسير الميسر</p><p>${esc(tf)}</p><button id="cp">نسخ</button> <button class="g" id="sd">مشاركة</button> <button class="g" id="cl">إغلاق</button>`;
+    $('#cp').onclick=ev=>{navigator.clipboard&&navigator.clipboard.writeText(full);ev.target.textContent='تم ✓'};
+    $('#sd').onclick=()=>{const u='https://t.me/share/url?url='+encodeURIComponent(location.href.split('#')[0])+'&text='+encodeURIComponent(full);tg?tg.openTelegramLink(u):window.open(u)};
+    $('#cl').onclick=()=>sh.style.display='none';
+  };
+}
+
+const BOOKS={nawawi:'الأربعون النووية',bukhari:'صحيح البخاري',muslim:'صحيح مسلم',abudawud:'سنن أبي داود',tirmidhi:'جامع الترمذي',nasai:'سنن النسائي',ibnmajah:'سنن ابن ماجه',malik:'موطأ مالك'};
+function hadith(){
+  sh.style.display='none';
+  app.innerHTML=`<select id="bk">${Object.entries(BOOKS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><input id="hq" placeholder="ابحث في نص الحديث…"><div id="hres"></div>`;
+  const go=async()=>{
+    const b=$('#bk').value,w=norm($('#hq').value.trim()).split(/\s+/).filter(Boolean),box=$('#hres');
+    box.innerHTML='<p class="mut">جارٍ التحميل… (أول مرة لكتاب كبير قد يستغرق لحظات)</p>';
+    try{
+      const d=await get(H+'ara-'+b+'.min.json');
+      const l=d.hadiths.filter(h=>h.text&&w.every(x=>norm(h.text).includes(x)));
+      if(box!==$('#hres')||b!==$('#bk').value)return;
+      box.innerHTML=`<p class="mut">${ar(l.length)} حديث</p>`+l.slice(0,40).map(h=>{const g=h.grades&&h.grades[0]&&h.grades[0].grade;return`<div class="card"><div>${esc(h.text)}</div><div class="mut">${BOOKS[b]} · رقم ${ar(h.hadithnumber)}${g?' · '+esc(g):''}</div></div>`}).join('');
+    }catch(e){box.innerHTML='<p class="mut">تعذر تحميل الكتاب.</p>'}
+  };
+  $('#bk').onchange=go;$('#hq').oninput=debounce(go);go();
+}
+
+async function lib(){
+  sh.style.display='none';
+  app.innerHTML='<input id="lq" placeholder="ابحث في المكتبة…"><div id="lres"></div>';
+  let l=[];try{l=await(await fetch('library.json')).json()}catch(e){}
+  const go=()=>{const w=norm($('#lq').value.trim()).split(/\s+/).filter(Boolean);
+    const r=l.filter(x=>w.every(t=>norm(x.title+' '+x.text+' '+(x.cat||'')).includes(t)));
+    $('#lres').innerHTML=l.length?r.map(x=>`<div class="card"><div class="mut">${esc(x.cat||'')}</div><b>${esc(x.title)}</b><div>${esc(x.text)}</div><div class="mut">المصدر: ${esc(x.source||'—')}</div></div>`).join(''):'<p class="mut">المكتبة فارغة. أضف محتوى موثّقًا (أحكام، أقوال الصحابة، أذكار…) في ملف library.json.</p>'};
+  $('#lq').oninput=debounce(go,250);go();
+}
+
+const tabs={quran,hadith,lib};
+document.querySelectorAll('nav b').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav b').forEach(x=>x.classList.toggle('on',x===b));tabs[b.dataset.t]()});
+document.querySelector('nav b').click();
+</script></body></html>
